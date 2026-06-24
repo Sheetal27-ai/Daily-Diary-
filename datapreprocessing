@@ -35,3 +35,31 @@ def handle_missing(df):
 
     return df
 
+
+# =========================
+# 3. Feature Engineering
+# (Customer Interaction History)
+# =========================
+def create_interaction_features(df):
+
+    # Total interactions
+    df['total_contacts'] = df['campaign'] + df['previous']
+
+    # Was contacted before
+    df['contacted_before'] = df['previous'].apply(lambda x: 1 if x > 0 else 0)
+
+    # Success rate of past campaign
+    df['previous_success'] = df['poutcome'].apply(
+        lambda x: 1 if x == 'success' else 0
+    )
+
+    # Contact frequency (how aggressive campaign is)
+    # In this dataset pdays can be -1 ("never contacted"); avoid division by zero.
+    denom = df['pdays'].where(df['pdays'] >= 0, 0) + 1
+    df['contact_intensity'] = df['campaign'] / denom
+
+    # Customer engagement score (custom feature)
+    df['engagement_score'] = df['previous'] * df['campaign']
+
+    return df
+
