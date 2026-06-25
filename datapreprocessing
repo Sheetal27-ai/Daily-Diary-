@@ -63,3 +63,50 @@ def create_interaction_features(df):
 
     return df
 
+
+# =========================
+# 4. Encode Categorical Variables
+# =========================
+def encode_data(df):
+
+    # Convert target variable first
+    df['y'] = df['y'].map({'yes': 1, 'no': 0})
+
+    # One-hot encoding for categorical features
+    df = pd.get_dummies(df, drop_first=True)
+
+    return df
+
+
+# =========================
+# 5. Split Features & Target
+# =========================
+def split_data(df):
+    X = df.drop('y', axis=1)
+    y = df['y']
+    return X, y
+
+
+# =========================
+# 6. Train-Test Split
+# =========================
+def split_train_test(X, y):
+    return train_test_split(X, y, test_size=0.2, random_state=42)
+
+
+# =========================
+# 7. Feature Scaling
+# =========================
+def scale_data(X_train, X_test):
+    scaler = StandardScaler()
+
+    X_train_scaled = scaler.fit_transform(X_train)
+    X_test_scaled = scaler.transform(X_test)
+
+    # Preserve feature names for downstream saving/training
+    X_train = pd.DataFrame(X_train_scaled, columns=X_train.columns, index=X_train.index)
+    X_test = pd.DataFrame(X_test_scaled, columns=X_test.columns, index=X_test.index)
+
+    return X_train, X_test, scaler
+
+
