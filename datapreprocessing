@@ -110,3 +110,83 @@ def scale_data(X_train, X_test):
     return X_train, X_test, scaler
 
 
+# =========================
+# 8. Handle Class Imbalance (SMOTE)
+# =========================
+def handle_imbalance(X_train, y_train):
+    smote = SMOTE(random_state=42)
+
+    X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
+
+    return X_train_res, y_train_res
+
+
+def save_processed_splits(X_train, X_test, y_train, y_test, out_dir: Path):
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Ensure consistent pandas types for saving
+    if not isinstance(X_train, pd.DataFrame):
+        X_train = pd.DataFrame(X_train)
+    if not isinstance(X_test, pd.DataFrame):
+        X_test = pd.DataFrame(X_test)
+    y_train = pd.Series(y_train, name="y")
+    y_test = pd.Series(y_test, name="y")
+
+    X_train.to_csv(out_dir / "X_train.csv", index=False)
+    X_test.to_csv(out_dir / "X_test.csv", index=False)
+    y_train.to_csv(out_dir / "y_train.csv", index=False)
+    y_test.to_csv(out_dir / "y_test.csv", index=False)
+
+
+# =========================
+# 9. Full Pipeline
+# =========================
+def preprocessing_pipeline(path: str):
+
+    print("Loading data...")
+    df = load_data(path)
+
+    print("Handling missing values...")
+    df = handle_missing(df)
+
+    print("Creating interaction features...")
+    df = create_interaction_features(df)
+
+    print("Encoding categorical variables...")
+    df = encode_data(df)
+
+    print("Splitting data...")
+    X, y = split_data(df)
+
+    X_train, X_test, y_train, y_test = split_train_test(X, y)
+
+    print("Scaling features...")
+    X_train, X_test, scaler = scale_data(X_train, X_test)
+
+    print("Handling class imbalance (SMOTE)...")
+    X_train, y_train = handle_imbalance(X_train, y_train)
+
+    print("Preprocessing Completed!")
+
+    return X_train, X_test, y_train, y_test, scaler
+
+
+# =========================
+# 10. Run Script
+# =========================
+if __name__ == "__main__":
+    default_csv = Path(__file__).resolve().parent / "data" / "data.csv"
+    X_train, X_test, y_train, y_test, scaler = preprocessing_pipeline(str(default_csv))
+
+    processed_dir = Path(__file__).resolve().parent / "data" / "processed"
+    save_processed_splits(X_train, X_test, y_train, y_test, processed_dir)
+    print(f"Saved processed splits to: {processed_dir}")
+
+    models_dir = Path(__file__).resolve().parent / "models"
+    models_dir.mkdir(parents=True, exist_ok=True)
+    joblib.dump(scaler, models_dir / "scaler.pkl")
+    print(f"Saved scaler to: {models_dir / 'scaler.pkl'}")
+
+    print("Final Shapes:")
+    print("X_train:", X_train.shape)
+    print("X_test :", X_test.shape)
