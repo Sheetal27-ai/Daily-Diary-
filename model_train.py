@@ -29,3 +29,36 @@ def train_models(X_train, y_train):
 
     return trained_models
 
+
+# =========================
+# 2. Evaluate Models
+# =========================
+def evaluate_models(models, X_test, y_test):
+
+    results = []
+
+    for name, model in models.items():
+
+        y_pred = model.predict(X_test)
+        y_prob = model.predict_proba(X_test)[:, 1]
+
+        acc = accuracy_score(y_test, y_pred)
+        prec = precision_score(y_test, y_pred)
+        rec = recall_score(y_test, y_pred)
+        f1 = f1_score(y_test, y_pred)
+        roc = roc_auc_score(y_test, y_prob)
+
+        print(f"\n{name} Results:")
+        print(classification_report(y_test, y_pred))
+
+        results.append({
+            "Model": name,
+            "Accuracy": acc,
+            "Precision": prec,
+            "Recall": rec,
+            "F1 Score": f1,
+            "ROC-AUC": roc
+        })
+
+    return pd.DataFrame(results)
+
