@@ -62,3 +62,19 @@ def evaluate_models(models, X_test, y_test):
 
     return pd.DataFrame(results)
 
+
+# =========================
+# 3. Save Best Model
+# =========================
+def save_best_model(models, results_df):
+
+    best_model_name = results_df.sort_values(by="ROC-AUC", ascending=False).iloc[0]["Model"]
+    best_model = models[best_model_name]
+
+    os.makedirs("models", exist_ok=True)
+    joblib.dump(best_model, f"models/{best_model_name}.pkl")
+
+    print(f"\nBest Model: {best_model_name} saved successfully!")
+
+    return best_model, best_model_name
+
