@@ -188,3 +188,113 @@ def predict(call: CallIn):
     score_value = _baseline_score(call)
     return {"score": score_value, "priority": _bucket_from_score(score_value)}
 
+
+def _build_resolve_response(body: ResolveCallIn) -> dict:
+    call = CallIn(
+        callerName=body.name,
+        phone=body.callerId,
+        category=_category_for_problem_type(body.problemType),
+        severity=body.severity,
+        vulnerable=body.vulnerable,
+        vip=body.vip,
+        waitMins=body.waitMins,
+        summary=body.problem,
+    )
+    score_value = _baseline_score(call)
+    priority = _bucket_from_score(score_value)
+    actions = _resolution_suggestions(call, body.problem, body.problemType, priority)
+
+    cid = (body.callerId or "").strip() or "—"
+    nm = (body.name or "").strip() or "Caller"
+    log_template = (
+        f"Resolution log — {nm} ({cid})\n"
+        f"Issue type: {body.problemType}\n"
+        f"Summary: {(body.problem or '').strip()}\n"
+        f"Handling priority: {priority} (score {score_value})\n"
+        f"Actions taken:\n- \n"
+        f"Outcome / next step:\n"
+    )
+
+    return {
+        "score": score_value,
+        "priority": priority,
+        "suggested_actions": actions,
+        "resolution_log_template": log_template,
+    }
+
+
+@app.post("/resolve-call")
+def resolve_call(body: ResolveCallIn):
+    return _build_resolve_response(body)
+
+
+@app.post("/api/resolve-call")
+def resolve_call_api_alias(body: ResolveCallIn):
+    return _build_resolve_response(body)
+
+
+@app.get("/metrics")
+def metrics():
+    if model is None or scaler is None:
+        return {"modelLoaded": False}
+
+    df = pd.read_csv("data/processed/X_test.csv")
+    X_scaled = scaler.transform(df)
+    probs = model.predict_proba(X_scaled)[:, 1]
+
+    scores = (probs * 100).astype(int)
+    buckets = ["High" if s >= 80 else "Medium" if s >= 50 else "Low" for s in scores]
+
+    total = int(len(scores))
+    return {
+        "modelLoaded": True,
+        "total": total,
+        "high": int(sum(1 for b in buckets if b == "High")),
+        "medium": int(sum(1 for b in buckets if b == "Medium")),
+        "low": int(sum(1 for b in buckets if b == "Low")),
+    }
+
+
+@app.get("/call-list")
+def generate_call_list():
+    if model is None or scaler is None:
+        raise HTTPException(
+            status_code=500,
+            detail="Model files not loaded. Check models/ path.",
+        )
+
+    df = pd.read_csv("data/processed/X_test.csv")
+    X_scaled = scaler.transform(df)
+    probs = model.predict_proba(X_scaled)[:, 1]
+
+    df["probability"] = probs
+
+    scores, buckets = [], []
+    for p in probs:
+        s, b = get_priority(p)
+        scores.append(s)
+        buckets.append(b)
+
+    df["priority_score"] = scores
+    df["priority_bucket"] = buckets
+    df = df.sort_values(by="priority_score", ascending=False)
+
+    top = df.head(20).reset_index(drop=True).copy()
+    if "name" not in top.columns:
+        top["name"] = [f"Customer {k + 1}" for k in range(len(top))]
+    if "caller_id" not in top.columns:
+        top["caller_id"] = [f"CID-{42000 + k:04d}" for k in range(len(top))]
+
+    return top.to_dict(orient="records")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    host = os.environ.get("HOST", "0.0.0.0")
+    port = int(os.environ.get("PORT", "8010"))
+    print()
+    print(f"  Open:  http://127.0.0.1:{port}/")
+    print(f"  Ctrl+C to stop.")
+    print()
+    uvicorn.run("app:app", host=host, port=port, reload=True)
