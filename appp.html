@@ -1,0 +1,1020 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Intelligent Call Prioritization System</title>
+    <style>
+      :root{
+        --bg: #0b1220;
+        --panel: rgba(255,255,255,.06);
+        --panel2: rgba(255,255,255,.09);
+        --border: rgba(255,255,255,.12);
+        --text: rgba(255,255,255,.92);
+        --muted: rgba(255,255,255,.70);
+        --muted2: rgba(255,255,255,.55);
+        --brand: #3aa9ff;
+        --brand2: #7c5cff;
+        --good: #22c55e;
+        --warn: #f59e0b;
+        --bad: #ef4444;
+        --shadow: 0 18px 50px rgba(0,0,0,.45);
+        --radius: 16px;
+        --radius2: 12px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      }
+
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body{
+        margin:0;
+        font-family: var(--sans);
+        color: var(--text);
+        background:
+          radial-gradient(1200px 700px at 18% 0%, rgba(58,169,255,.25), transparent 60%),
+          radial-gradient(900px 600px at 80% 10%, rgba(124,92,255,.22), transparent 55%),
+          radial-gradient(900px 600px at 55% 95%, rgba(34,197,94,.18), transparent 55%),
+          var(--bg);
+      }
+
+      a { color: inherit; }
+      .container{
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 28px 16px 64px;
+      }
+
+      .topbar{
+        display:flex;
+        align-items:center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .brand{
+        display:flex;
+        align-items:center;
+        gap: 12px;
+      }
+      .logo{
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, var(--brand), var(--brand2));
+        box-shadow: 0 10px 30px rgba(58,169,255,.20);
+      }
+      .brand h1{
+        font-size: 16px;
+        margin:0;
+        font-weight: 800;
+        letter-spacing: .2px;
+      }
+      .brand p{
+        margin: 2px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .pill{
+        font-size: 12px;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        background: rgba(255,255,255,.04);
+        padding: 8px 10px;
+        border-radius: 999px;
+      }
+
+      .hero{
+        border: 1px solid var(--border);
+        background: linear-gradient(135deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+        border-radius: var(--radius);
+        padding: 18px 18px 16px;
+        box-shadow: var(--shadow);
+        overflow:hidden;
+        position: relative;
+      }
+      .hero:before{
+        content:"";
+        position:absolute;
+        inset: -40% -20% auto -20%;
+        height: 240px;
+        background: radial-gradient(circle at 30% 40%, rgba(58,169,255,.25), transparent 55%),
+                    radial-gradient(circle at 70% 20%, rgba(124,92,255,.20), transparent 50%);
+        filter: blur(0px);
+        pointer-events: none;
+      }
+      .hero-inner{
+        position: relative;
+        display:flex;
+        align-items:flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .hero h2{
+        margin: 0;
+        font-size: 26px;
+        font-weight: 900;
+        letter-spacing: -0.3px;
+      }
+      .hero p{
+        margin: 8px 0 0;
+        color: var(--muted);
+        max-width: 68ch;
+        line-height: 1.45;
+      }
+
+      .grid{
+        display:grid;
+        grid-template-columns: 360px 1fr;
+        gap: 16px;
+        margin-top: 16px;
+      }
+      @media (max-width: 980px){
+        .grid{ grid-template-columns: 1fr; }
+      }
+
+      .card{
+        border: 1px solid var(--border);
+        background: rgba(255,255,255,.05);
+        border-radius: var(--radius);
+        box-shadow: 0 14px 40px rgba(0,0,0,.35);
+      }
+      .card .head{
+        padding: 14px 14px 10px;
+        border-bottom: 1px solid rgba(255,255,255,.10);
+        display:flex;
+        align-items:center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .card .head h3{
+        margin:0;
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: .2px;
+      }
+      .card .body{ padding: 14px; }
+
+      .field{ margin-bottom: 12px; }
+      .label{
+        display:flex;
+        align-items:center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      input[type="file"]{
+        width:100%;
+        padding: 10px;
+        border-radius: 12px;
+        border: 1px dashed rgba(255,255,255,.18);
+        background: rgba(0,0,0,.18);
+        color: var(--muted);
+      }
+      input[type="range"]{ width:100%; }
+      .value{
+        font-family: var(--mono);
+        font-size: 12px;
+        color: rgba(255,255,255,.82);
+        padding: 2px 8px;
+        border: 1px solid rgba(255,255,255,.10);
+        border-radius: 999px;
+        background: rgba(255,255,255,.04);
+      }
+
+      .btnrow{ display:flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+      button{
+        appearance:none;
+        border: 1px solid rgba(255,255,255,.14);
+        background: rgba(255,255,255,.06);
+        color: var(--text);
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-weight: 750;
+        cursor:pointer;
+        transition: transform .06s ease, background .15s ease, border-color .15s ease;
+      }
+      button:hover{
+        border-color: rgba(255,255,255,.22);
+        background: rgba(255,255,255,.10);
+      }
+      button:active{ transform: translateY(1px); }
+      .primary{
+        background: linear-gradient(135deg, rgba(58,169,255,.9), rgba(124,92,255,.85));
+        border-color: rgba(255,255,255,.18);
+      }
+      .primary:hover{ background: linear-gradient(135deg, rgba(58,169,255,1), rgba(124,92,255,.95)); }
+
+      .hint{
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--muted2);
+        line-height: 1.45;
+      }
+      .kbd{
+        font-family: var(--mono);
+        font-size: 11px;
+        padding: 2px 6px;
+        border-radius: 8px;
+        border: 1px solid rgba(255,255,255,.14);
+        background: rgba(0,0,0,.22);
+        color: rgba(255,255,255,.84);
+      }
+
+      .stats{
+        display:grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      @media (max-width: 980px){
+        .stats{ grid-template-columns: 1fr; }
+      }
+      .stat{
+        border: 1px solid rgba(255,255,255,.10);
+        background: rgba(0,0,0,.18);
+        border-radius: 14px;
+        padding: 12px;
+      }
+      .stat .k{ font-size: 12px; color: var(--muted); }
+      .stat .v{ margin-top: 6px; font-size: 22px; font-weight: 900; letter-spacing: -0.3px; }
+
+      .split{
+        display:grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      @media (max-width: 980px){
+        .split{ grid-template-columns: 1fr; }
+      }
+      .placeholder{
+        border: 1px solid rgba(255,255,255,.10);
+        background: rgba(0,0,0,.18);
+        border-radius: 14px;
+        padding: 14px;
+        min-height: 160px;
+      }
+      .placeholder h4{
+        margin: 0;
+        font-size: 13px;
+        font-weight: 850;
+      }
+      .placeholder p{
+        margin: 8px 0 0;
+        color: var(--muted2);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      table{
+        width:100%;
+        border-collapse: collapse;
+        overflow:hidden;
+        border-radius: 14px;
+        border: 1px solid rgba(255,255,255,.10);
+        background: rgba(0,0,0,.18);
+      }
+      th, td{
+        text-align:left;
+        padding: 10px 10px;
+        border-bottom: 1px solid rgba(255,255,255,.08);
+        font-size: 13px;
+        color: rgba(255,255,255,.86);
+      }
+      th{
+        font-size: 12px;
+        color: var(--muted);
+        background: rgba(255,255,255,.03);
+      }
+      tr:last-child td{ border-bottom: none; }
+      .tag{
+        display:inline-flex;
+        align-items:center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255,255,255,.10);
+        font-size: 12px;
+        font-weight: 750;
+      }
+      .high{ background: rgba(34,197,94,.14); border-color: rgba(34,197,94,.25); }
+      .med{ background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.25); }
+      .low{ background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.25); }
+
+      .footer{
+        margin-top: 14px;
+        color: var(--muted2);
+        font-size: 12px;
+      }
+
+      .nav{
+        display:flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items:center;
+      }
+      .nav button{ font-size: 13px; }
+      .nav button.active{
+        border-color: rgba(58,169,255,.45);
+        background: rgba(58,169,255,.14);
+      }
+      .page{ display: none; }
+      .page.active{ display: block; }
+
+      input[type="text"], input[type="number"], select, textarea{
+        width:100%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(255,255,255,.14);
+        background: rgba(0,0,0,.22);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 13px;
+      }
+      textarea{ min-height: 100px; resize: vertical; line-height: 1.45; }
+      .resolve-grid{
+        display:grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-top: 16px;
+      }
+      @media (max-width: 980px){
+        .resolve-grid{ grid-template-columns: 1fr; }
+      }
+      .action-list{
+        margin: 0;
+        padding-left: 18px;
+        color: rgba(255,255,255,.86);
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      .action-list li{ margin-bottom: 6px; }
+      .outcome-box{
+        border: 1px solid rgba(255,255,255,.10);
+        background: rgba(0,0,0,.18);
+        border-radius: 14px;
+        padding: 12px;
+        margin-top: 10px;
+      }
+      .outcome-box h4{
+        margin: 0 0 8px;
+        font-size: 13px;
+        font-weight: 850;
+      }
+      .muted-out{ color: var(--muted2); font-size: 12px; margin: 0 0 10px; }
+
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="topbar">
+        <div class="brand">
+          <div class="logo" aria-hidden="true"></div>
+          <div>
+            <h1>Intelligent Call Prioritization System</h1>
+            <p>Frontend UI (HTML) for CSV upload, scoring, ranking, and ROI preview.</p>
+          </div>
+        </div>
+        <nav class="nav" aria-label="Sections">
+          <button type="button" class="active" id="navDash" data-page="dash">Dashboard</button>
+          <button type="button" id="navResolve" data-page="resolve">Resolve call</button>
+        </nav>
+      </div>
+
+      <div id="page-dash" class="page active">
+      <section class="hero">
+        <div class="hero-inner">
+          <div>
+            <h2>Prioritize calls that matter most</h2>
+            <p>
+              Upload customer data, generate a priority score, bucket customers into High/Medium/Low,
+              and download a ranked call list.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid">
+        <!-- LEFT: CONTROLS -->
+        <aside class="card">
+          <div class="head">
+            <h3>Settings & Upload</h3>
+            <span class="kbd">CSV</span>
+          </div>
+          <div class="body">
+            <form id="scoreForm">
+              <div class="field">
+                <div class="label">
+                  <span>Customer Data (CSV)</span>
+                  <span class="value" id="fileName">No file</span>
+                </div>
+                <input id="csvFile" type="file" accept=".csv" />
+              </div>
+
+              <div class="field">
+                <div class="label">
+                  <span>High Priority Threshold</span>
+                  <span class="value"><span id="thrVal">80</span></span>
+                </div>
+                <input id="threshold" type="range" min="50" max="90" value="80" />
+              </div>
+
+              <div class="field">
+                <div class="label">
+                  <span>Expected Conversion Rate</span>
+                  <span class="value"><span id="crVal">0.30</span></span>
+                </div>
+                <input id="conversionRate" type="range" min="0.10" max="0.90" step="0.01" value="0.30" />
+              </div>
+
+              <div class="btnrow">
+                <button class="primary" type="button" id="generateBtn">Generate Call Priority</button>
+                <button type="button" id="clearBtn">Clear</button>
+              </div>
+
+              <div class="hint">
+            
+                <span class="kbd">multipart/form-data</span> and return JSON with scores, buckets, and rank.
+              </div>
+            </form>
+          </div>
+        </aside>
+
+        <!-- RIGHT: OUTPUT -->
+        <main class="card">
+          <div class="head">
+            <h3>Results</h3>
+            <div class="btnrow" style="margin:0;">
+              <button type="button" id="downloadBtn">Download Call List (CSV)</button>
+            </div>
+          </div>
+          <div class="body">
+            <div class="stats">
+              <div class="stat">
+                <div class="k">Calls Made</div>
+                <div class="v" id="callsMade">—</div>
+              </div>
+              <div class="stat">
+                <div class="k">Calls Saved</div>
+                <div class="v" id="callsSaved">—</div>
+              </div>
+              <div class="stat">
+                <div class="k">Expected Conversions</div>
+                <div class="v" id="expConv">—</div>
+              </div>
+            </div>
+
+            <div class="split">
+              <div class="placeholder" id="priorityChart">
+                <h4>Priority Distribution</h4>
+                <p class="muted" id="priorityChartHint">Click <span class="kbd">Generate Call Priority</span> to load chart.</p>
+                <div id="priorityBars" style="display:grid; gap:8px; margin-top:10px;"></div>
+              </div>
+              <div class="placeholder" id="probChart">
+                <h4>Probability Distribution</h4>
+                <p class="muted" id="probChartHint">Click <span class="kbd">Generate Call Priority</span> to load chart.</p>
+                <div id="probBars" style="display:grid; gap:8px; margin-top:10px;"></div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px;">
+              <div class="label" style="margin-bottom:8px;">
+                <span>Ranked calls — name, caller ID &amp; priority</span>
+                <span class="value" id="callerListCount">0 contacts</span>
+              </div>
+              <p id="callerEmptyHint" class="hint" style="margin-top:0; margin-bottom:10px;">
+                Click <span class="kbd">Generate Call Priority</span> to load High / Medium / Low buckets with each contact’s name and caller ID.
+              </p>
+              <div style="overflow-x: auto;">
+                <table aria-label="Ranked calls with name, caller ID, and priority">
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Name</th>
+                      <th>Caller ID</th>
+                      <th>Probability</th>
+                      <th>Priority score</th>
+                      <th>Bucket</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rankedTbody"></tbody>
+                </table>
+              </div>
+
+              <div class="footer">
+                Serve from <span class="kbd">http://127.0.0.1:8010/</span> (same origin as the API) for live data.
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+      </div>
+
+      <div id="page-resolve" class="page">
+        <section class="hero">
+          <div class="hero-inner">
+            <div>
+              <h2>Resolve the caller’s problem</h2>
+              <p>
+                Capture who is on the line, what went wrong, and triage fields. The server returns handling priority (High / Medium / Low) plus suggested steps and a resolution log you can paste into your CRM.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <div class="resolve-grid">
+          <div class="card">
+            <div class="head">
+              <h3>Issue &amp; triage</h3>
+              <span class="kbd">POST /resolve-call</span>
+            </div>
+            <div class="body">
+              <div class="field">
+                <div class="label"><span>Caller ID</span></div>
+                <input type="text" id="resCallerId" placeholder="e.g. phone or CRM ID" autocomplete="off" />
+              </div>
+              <div class="field">
+                <div class="label"><span>Name</span></div>
+                <input type="text" id="resName" placeholder="Caller name" autocomplete="name" />
+              </div>
+              <div class="field">
+                <div class="label"><span>Problem type</span></div>
+                <select id="resProblemType">
+                  <option value="billing">Billing / charges</option>
+                  <option value="technical">Technical</option>
+                  <option value="complaint">Complaint</option>
+                  <option value="general">General service</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div class="field">
+                <div class="label"><span>Describe the problem</span></div>
+                <textarea id="resProblem" placeholder="What does the customer need fixed?"></textarea>
+              </div>
+              <div class="field">
+                <div class="label"><span>Severity (1–5)</span><span class="value" id="resSevVal">3</span></div>
+                <input id="resSeverity" type="range" min="1" max="5" value="3" />
+              </div>
+              <div class="field">
+                <div class="label"><span>Wait time (minutes)</span></div>
+                <input type="number" id="resWaitMins" min="0" max="999" value="0" />
+              </div>
+              <div class="field">
+                <div class="label"><span>Vulnerable caller</span></div>
+                <select id="resVulnerable">
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                </select>
+              </div>
+              <div class="field">
+                <div class="label"><span>VIP</span></div>
+                <select id="resVip">
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                </select>
+              </div>
+              <div class="btnrow">
+                <button type="button" class="primary" id="resSubmitBtn">Get resolution guidance</button>
+              </div>
+              <p class="hint" style="margin-top:10px;">Uses the same scoring rules as <span class="kbd">/predict</span>, plus scripted next steps for agents.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="head">
+              <h3>Guidance &amp; log</h3>
+              <span class="value" id="resOutcomeBadge">—</span>
+            </div>
+            <div class="body">
+              <p id="resPlaceholder" class="muted-out">Submit the form to see priority, suggested actions, and a resolution log template.</p>
+              <div id="resOutcome" style="display:none;">
+                <div class="label" style="margin-bottom:6px;"><span>Handling priority</span></div>
+                <div class="outcome-box">
+                  <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                    <span style="font-size:22px; font-weight:900;" id="resScore">—</span>
+                    <span id="resBucket"></span>
+                  </div>
+                </div>
+                <h4 style="margin:14px 0 8px; font-size:13px;">Suggested actions</h4>
+                <ul class="action-list" id="resActions"></ul>
+                <h4 style="margin:14px 0 8px; font-size:13px;">Resolution log (copy to CRM)</h4>
+                <textarea id="resLogTemplate" readonly style="min-height:140px; font-family:var(--mono); font-size:12px;"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+
+      // Same-origin when served by FastAPI; fallback when opened as file://
+      const API_BASE = location.protocol === "file:" ? "http://127.0.0.1:8010" : "";
+
+      const threshold = $("threshold");
+      const conversionRate = $("conversionRate");
+      const thrVal = $("thrVal");
+      const crVal = $("crVal");
+      const csvFile = $("csvFile");
+      const fileName = $("fileName");
+
+      let lastCallList = null;
+
+      function showPage(page){
+        const dash = $("page-dash");
+        const resolve = $("page-resolve");
+        const navDash = $("navDash");
+        const navResolve = $("navResolve");
+        const isDash = page === "dash";
+        dash.classList.toggle("active", isDash);
+        resolve.classList.toggle("active", !isDash);
+        navDash.classList.toggle("active", isDash);
+        navResolve.classList.toggle("active", !isDash);
+      }
+
+      $("navDash").addEventListener("click", () => showPage("dash"));
+      $("navResolve").addEventListener("click", () => showPage("resolve"));
+
+      $("resSeverity").addEventListener("input", () => {
+        $("resSevVal").textContent = $("resSeverity").value;
+      });
+
+      function rowDisplayName(row, index){
+        const r = row || {};
+        const v = r.name ?? r.customer ?? r.callerName ?? r.full_name ?? r.contact_name ?? "";
+        const s = String(v).trim();
+        if (s) return s;
+        return `Contact ${index + 1}`;
+      }
+
+      function rowCallerId(row){
+        const r = row || {};
+        const v = r.caller_id ?? r.callerId ?? r.phone ?? r.phone_number ?? r.msisdn ?? r.tel ?? r.mobile ?? "";
+        const s = String(v).trim();
+        return s || "—";
+      }
+
+      function renderCallerPriorityTable(list){
+        const items = Array.isArray(list) ? list : [];
+        const tbody = $("rankedTbody");
+        const hint = $("callerEmptyHint");
+        $("callerListCount").textContent = items.length === 1 ? "1 contact" : `${items.length} contacts`;
+
+        tbody.innerHTML = "";
+        if (items.length === 0){
+          hint.style.display = "block";
+          return;
+        }
+        hint.style.display = "none";
+
+        for (let i = 0; i < items.length; i++){
+          const row = items[i] || {};
+          const prob = row.probability ?? row.prob ?? row.proba ?? null;
+          const probTxt = prob == null ? "—" : Number(prob).toFixed(2);
+          const score = row.priority_score ?? row.score ?? "—";
+          const bucket = row.priority_bucket ?? row.priority ?? "—";
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${i + 1}</td>
+            <td>${esc(rowDisplayName(row, i))}</td>
+            <td style="font-family: var(--mono);">${esc(rowCallerId(row))}</td>
+            <td>${esc(probTxt)}</td>
+            <td>${esc(score)}</td>
+            <td>${bucketTag(bucket)}</td>
+          `;
+          tbody.appendChild(tr);
+        }
+      }
+
+      function fmtCr(v){
+        const n = Number(v);
+        return Number.isFinite(n) ? n.toFixed(2) : String(v);
+      }
+
+      function updateUi(){
+        thrVal.textContent = threshold.value;
+        crVal.textContent = fmtCr(conversionRate.value);
+      }
+      updateUi();
+
+      threshold.addEventListener("input", updateUi);
+      conversionRate.addEventListener("input", updateUi);
+
+      csvFile.addEventListener("change", () => {
+        fileName.textContent = csvFile.files?.[0]?.name ?? "No file";
+      });
+
+      $("clearBtn").addEventListener("click", () => {
+        csvFile.value = "";
+        fileName.textContent = "No file";
+        threshold.value = "80";
+        conversionRate.value = "0.30";
+        updateUi();
+
+        $("callsMade").textContent = "—";
+        $("callsSaved").textContent = "—";
+        $("expConv").textContent = "—";
+        lastCallList = null;
+        renderCallerPriorityTable([]);
+      });
+
+      function esc(s){
+        return String(s ?? "")
+          .replaceAll("&","&amp;")
+          .replaceAll("<","&lt;")
+          .replaceAll(">","&gt;")
+          .replaceAll('"',"&quot;")
+          .replaceAll("'","&#039;");
+      }
+
+      function bucketTag(bucket){
+        const b = String(bucket || "").toLowerCase();
+        if (b === "high") return '<span class="tag high">High</span>';
+        if (b === "medium") return '<span class="tag med">Medium</span>';
+        return '<span class="tag low">Low</span>';
+      }
+
+      async function fetchJson(path){
+        const res = await fetch(`${API_BASE}${path}`);
+        if (!res.ok) throw new Error(await res.text());
+        return await res.json();
+      }
+
+      async function fetchJsonPost(path, body){
+        const res = await fetch(`${API_BASE}${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        return await res.json();
+      }
+
+      function categoryForProblemType(pt){
+        const p = String(pt || "other").toLowerCase();
+        if (p === "billing") return "billing";
+        if (p === "technical") return "technical";
+        return "customer_support";
+      }
+
+      function localResolveFallback(body, score, priority){
+        const steps = [];
+        const pr = String(priority || "").toLowerCase();
+        if (pr === "high"){
+          steps.push("Treat as urgent: fix on first contact or escalate to a senior agent within 15 minutes.");
+        }else if (pr === "medium"){
+          steps.push("Give a clear owner and deadline (e.g. 24 hours); send a written recap after the call.");
+        }else{
+          steps.push("Start with the knowledge base and standard runbooks before offering callbacks.");
+        }
+        const prob = String(body.problem || "").toLowerCase();
+        const pt = String(body.problemType || "").toLowerCase();
+        if (pt === "billing" || /bill|charge|refund|payment|invoice/.test(prob)){
+          steps.push("Verify identity and review billing history before changing charges or refunds.");
+        }
+        if (pt === "technical" || /error|login|password|app|crash|slow|bug/.test(prob)){
+          steps.push("Capture exact error text, app or browser version, and device type.");
+        }
+        if (pt === "complaint"){
+          steps.push("Acknowledge the concern; log a ticket with a verbatim summary and proposed remedy.");
+        }
+        if (body.vulnerable === "yes"){
+          steps.push("Vulnerable caller: use plain language; offer a warm transfer to specialists if needed.");
+        }
+        if (body.vip === "yes"){
+          steps.push("VIP: apply expedited handling per policy.");
+        }
+        if (String(body.problem || "").trim().length < 8){
+          steps.push("Ask what “resolved” means for them: refund, replacement, information, or escalation.");
+        }
+        return steps;
+      }
+
+      function localLogTemplate(body, score, priority){
+        const cid = String(body.callerId || "").trim() || "—";
+        const nm = String(body.name || "").trim() || "Caller";
+        return (
+          `Resolution log — ${nm} (${cid})\n` +
+          `Issue type: ${body.problemType}\n` +
+          `Summary: ${String(body.problem || "").trim()}\n` +
+          `Handling priority: ${priority} (score ${score})\n` +
+          `Actions taken:\n-\n` +
+          `Outcome / next step:\n`
+        );
+      }
+
+      async function requestResolveGuidance(body){
+        const paths = ["/resolve-call", "/api/resolve-call"];
+        for (const path of paths){
+          const res = await fetch(`${API_BASE}${path}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          if (res.ok) return await res.json();
+          if (res.status !== 404) throw new Error(await res.text());
+        }
+        const predictBody = {
+          callerName: body.name,
+          phone: body.callerId,
+          category: categoryForProblemType(body.problemType),
+          severity: body.severity,
+          vulnerable: body.vulnerable,
+          vip: body.vip,
+          waitMins: body.waitMins,
+          summary: body.problem,
+        };
+        const res2 = await fetch(`${API_BASE}/predict`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(predictBody),
+        });
+        if (!res2.ok) throw new Error(await res2.text());
+        const d = await res2.json();
+        const score = d.score;
+        const priority = d.priority;
+        return {
+          score,
+          priority,
+          suggested_actions: localResolveFallback(body, score, priority),
+          resolution_log_template: localLogTemplate(body, score, priority),
+          _usedPredictFallback: true,
+        };
+      }
+
+      $("resSubmitBtn").addEventListener("click", async () => {
+        const body = {
+          callerId: ($("resCallerId").value || "").trim() || null,
+          name: ($("resName").value || "").trim() || null,
+          problem: ($("resProblem").value || "").trim(),
+          problemType: $("resProblemType").value,
+          severity: Number($("resSeverity").value) || 3,
+          waitMins: Math.max(0, Number($("resWaitMins").value) || 0),
+          vulnerable: $("resVulnerable").value,
+          vip: $("resVip").value,
+        };
+        try{
+          const data = await requestResolveGuidance(body);
+          $("resPlaceholder").style.display = "none";
+          $("resOutcome").style.display = "block";
+          $("resScore").textContent = String(data.score ?? "—");
+          $("resBucket").innerHTML = bucketTag(data.priority);
+          $("resOutcomeBadge").textContent = String(data.priority ?? "—");
+          const ul = $("resActions");
+          ul.innerHTML = "";
+          const steps = Array.isArray(data.suggested_actions) ? data.suggested_actions : [];
+          for (const line of steps){
+            const li = document.createElement("li");
+            li.textContent = line;
+            ul.appendChild(li);
+          }
+          $("resLogTemplate").value = data.resolution_log_template ?? "";
+          if (data._usedPredictFallback){
+            $("resOutcomeBadge").textContent = String(data.priority ?? "—") + " · legacy API";
+          }
+        }catch(e){
+          const msg = String(e?.message || e);
+          alert(
+            "The API returned an error.\n\n" +
+            "If you recently updated the code: stop every Python/Uvicorn window (Ctrl+C), then start again from the project folder:\n" +
+            "  python -m uvicorn app:app --host 0.0.0.0 --port 8010\n\n" +
+            "Details:\n" + msg
+          );
+        }
+      });
+
+      async function loadFromBackend(){
+        // 1) load call list (real)
+        const list = await fetchJson("/call-list");
+        lastCallList = Array.isArray(list) ? list : [];
+
+        renderCharts(lastCallList);
+        renderCallerPriorityTable(lastCallList);
+
+        // 3) update metrics widgets (real if model loaded; fallback to list counts)
+        try{
+          const m = await fetchJson("/metrics");
+          if (m && m.modelLoaded && Number.isFinite(m.total)){
+            $("callsMade").textContent = String(m.total);
+            $("callsSaved").textContent = "—";
+            const cr = Number(conversionRate.value);
+            $("expConv").textContent = String(Math.max(0, Math.round(m.total * cr)));
+            return;
+          }
+        }catch(_){}
+
+        // fallback (no model metrics available)
+        const total = lastCallList.length;
+        $("callsMade").textContent = String(total);
+        $("callsSaved").textContent = "—";
+        const cr = Number(conversionRate.value);
+        $("expConv").textContent = String(Math.max(0, Math.round(total * cr)));
+      }
+
+      function renderCharts(list){
+        const items = Array.isArray(list) ? list : [];
+
+        // ---- Priority distribution (High/Medium/Low) ----
+        const counts = { high: 0, medium: 0, low: 0 };
+        for (const r of items){
+          const b = String(r?.priority_bucket ?? r?.priority ?? "").toLowerCase();
+          if (b === "high") counts.high++;
+          else if (b === "medium") counts.medium++;
+          else if (b === "low") counts.low++;
+        }
+
+        const total = Math.max(1, items.length);
+        const bars = [
+          { label: "High", n: counts.high, color: "rgba(34,197,94,.55)" },
+          { label: "Medium", n: counts.medium, color: "rgba(245,158,11,.55)" },
+          { label: "Low", n: counts.low, color: "rgba(239,68,68,.55)" },
+        ];
+
+        const prioEl = $("priorityBars");
+        prioEl.innerHTML = bars.map(({label,n,color}) => {
+          const pct = Math.round((n / total) * 100);
+          return `
+            <div style="display:grid; grid-template-columns: 90px 1fr 60px; gap:10px; align-items:center;">
+              <div style="color: rgba(255,255,255,.80); font-size:12px; font-weight:750;">${esc(label)}</div>
+              <div style="height:10px; border-radius:999px; border:1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.18); overflow:hidden;">
+                <div style="height:100%; width:${pct}%; background:${color};"></div>
+              </div>
+              <div style="text-align:right; color: rgba(255,255,255,.80); font-family: var(--mono); font-size:12px;">${n}</div>
+            </div>
+          `;
+        }).join("");
+        $("priorityChartHint").textContent = `Total: ${items.length}`;
+
+        // ---- Probability histogram (0.0..1.0 in 10 bins) ----
+        const bins = new Array(10).fill(0);
+        for (const r of items){
+          const p = Number(r?.probability ?? r?.prob ?? r?.proba);
+          if (!Number.isFinite(p)) continue;
+          const idx = Math.max(0, Math.min(9, Math.floor(p * 10)));
+          bins[idx]++;
+        }
+        const maxBin = Math.max(1, ...bins);
+        const probEl = $("probBars");
+        probEl.innerHTML = bins.map((n, i) => {
+          const from = (i/10).toFixed(1);
+          const to = ((i+1)/10).toFixed(1);
+          const w = Math.round((n / maxBin) * 100);
+          return `
+            <div style="display:grid; grid-template-columns: 90px 1fr 60px; gap:10px; align-items:center;">
+              <div style="color: rgba(255,255,255,.80); font-size:12px; font-family: var(--mono);">${from}–${to}</div>
+              <div style="height:10px; border-radius:999px; border:1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.18); overflow:hidden;">
+                <div style="height:100%; width:${w}%; background: rgba(58,169,255,.55);"></div>
+              </div>
+              <div style="text-align:right; color: rgba(255,255,255,.80); font-family: var(--mono); font-size:12px;">${n}</div>
+            </div>
+          `;
+        }).join("");
+        $("probChartHint").textContent = `Bins: 10 (0.0–1.0)`;
+      }
+
+      $("generateBtn").addEventListener("click", async () => {
+        try{
+          await loadFromBackend();
+        }catch(e){
+          alert("Backend not connected. Start FastAPI and open UI at http://127.0.0.1:8010/ \n\n" + String(e?.message || e));
+        }
+      });
+
+      $("downloadBtn").addEventListener("click", () => {
+        const rows = [["rank","name","caller_id","customer","probability","priority_score","priority_bucket"]];
+
+        const list = Array.isArray(lastCallList) ? lastCallList : [];
+        if (list.length === 0){
+          alert("Generate call priority first.");
+          return;
+        }
+
+        for (let i = 0; i < list.length; i++){
+          const r = list[i] || {};
+          const nameCol = rowDisplayName(r, i);
+          const cid = rowCallerId(r);
+          const customer = r.customer ?? r.name ?? r.callerName ?? r.phone ?? "";
+          const prob = r.probability ?? r.prob ?? r.proba ?? "";
+          const score = r.priority_score ?? r.score ?? "";
+          const bucket = r.priority_bucket ?? r.priority ?? "";
+          rows.push([String(i + 1), String(nameCol), cid === "—" ? "" : String(cid), String(customer), String(prob), String(score), String(bucket)]);
+        }
+        const csv = rows.map(r => r.map(x => `"${String(x).replaceAll('"','""')}"`).join(",")).join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "call_priority_list.csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    </script>
+  </body>
+</html>
