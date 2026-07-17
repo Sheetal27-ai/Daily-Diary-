@@ -11,15 +11,17 @@ Or:
 """
 from __future__ import annotations
 
+import io
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import Optional
 
 import joblib
+import numpy as np
 import pandas as pd
 
 app = FastAPI(title="Intelligent Call Prioritization System")
@@ -38,6 +40,17 @@ try:
 except Exception:
     model = None
     scaler = None
+
+# Feature columns the model was trained on (same order as the processed training data)
+try:
+    FEATURE_COLS = list(pd.read_csv("data/processed/X_train.csv", nrows=0).columns)
+except Exception:
+    FEATURE_COLS = []
+
+# Columns of a raw Bank Marketing CSV (data/data.csv format); "y" is optional and ignored
+RAW_NUMERIC = ["age", "balance", "day", "duration", "campaign", "pdays", "previous"]
+RAW_CATEGORICAL = ["job", "marital", "education", "default", "housing", "loan", "contact", "month", "poutcome"]
+RAW_COLUMNS = RAW_NUMERIC + RAW_CATEGORICAL
 
 
 class CallIn(BaseModel):
@@ -158,13 +171,110 @@ def _resolution_suggestions(
     return out
 
 
-def get_priority(prob: float) -> tuple[int, str]:
+MEDIUM_THRESHOLD = 50
+
+
+def _clamp_threshold(threshold: int) -> int:
+    """High-priority threshold from the dashboard slider (50–95); Medium always starts at 50."""
+    return max(MEDIUM_THRESHOLD, min(int(threshold), 95))
+
+
+def get_priority(prob: float, high_threshold: int = 80) -> tuple[int, str]:
     score = int(prob * 100)
-    if score >= 80:
+    if score >= high_threshold:
         return score, "High"
-    if score >= 50:
+    if score >= MEDIUM_THRESHOLD:
         return score, "Medium"
     return score, "Low"
+
+
+def _require_model() -> None:
+    if model is None or scaler is None or not FEATURE_COLS:
+        raise HTTPException(
+            status_code=500,
+            detail="Model files not loaded. Check models/ and data/processed/ paths.",
+        )
+
+
+def _features_from_raw(df: pd.DataFrame) -> pd.DataFrame:
+    """Turn raw Bank Marketing rows into the scaled feature matrix the model expects.
+
+    Mirrors the training preprocessing: 'unknown' -> missing -> mode/median,
+    interaction features, one-hot encoding aligned to the training columns, then
+    a single StandardScaler transform.
+    """
+    df = df[RAW_COLUMNS].copy()
+    df = df.replace("unknown", np.nan)
+
+    for col in RAW_NUMERIC:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+        median = df[col].median()
+        df[col] = df[col].fillna(0 if pd.isna(median) else median)
+    for col in RAW_CATEGORICAL:
+        df[col] = df[col].astype("string").str.strip().str.lower()
+        mode = df[col].mode(dropna=True)
+        if not mode.empty:
+            df[col] = df[col].fillna(mode.iloc[0])
+
+    # Customer interaction-history features (same formulas as datapreprocessing)
+    df["total_contacts"] = df["campaign"] + df["previous"]
+    df["contacted_before"] = (df["previous"] > 0).astype(int)
+    df["previous_success"] = (df["poutcome"] == "success").astype(int)
+    denom = df["pdays"].where(df["pdays"] >= 0, 0) + 1
+    df["contact_intensity"] = df["campaign"] / denom
+    df["engagement_score"] = df["previous"] * df["campaign"]
+    df = df.replace([np.inf, -np.inf], np.nan).fillna({"contact_intensity": 0})
+
+    # One-hot encode, then keep exactly the training columns (baseline categories
+    # dropped in training are simply not selected; unseen categories become all-zero).
+    encoded = pd.get_dummies(df, columns=RAW_CATEGORICAL)
+    X = encoded.reindex(columns=FEATURE_COLS, fill_value=0).astype(float)
+    return pd.DataFrame(scaler.transform(X), columns=FEATURE_COLS, index=X.index)
+
+
+def _score_rows(X: pd.DataFrame, high_threshold: int, extra: Optional[pd.DataFrame] = None) -> list[dict]:
+    """Score every row, rank by priority score, and return one record per customer."""
+    probs = model.predict_proba(X[FEATURE_COLS])[:, 1]
+    # Original upload columns as plain Python values (JSON-safe), one dict per row
+    extra_rows = (
+        extra.astype(object).where(pd.notna(extra), None).to_dict("records") if extra is not None else None
+    )
+    rows = []
+    for i, p in enumerate(probs):
+        s, b = get_priority(float(p), high_threshold)
+        row = {
+            "row": i + 1,
+            "name": f"Customer {i + 1}",
+            "caller_id": f"CID-{42000 + i:04d}",
+            "probability": round(float(p), 4),
+            "priority_score": s,
+            "priority_bucket": b,
+        }
+        if extra_rows is not None:
+            row.update(extra_rows[i])  # a "name" / "caller_id" column in the upload overrides the defaults
+        rows.append(row)
+    rows.sort(key=lambda r: (r["priority_score"], r["probability"]), reverse=True)
+    for rank, r in enumerate(rows, start=1):
+        r["rank"] = rank
+    return rows
+
+
+def _summary(rows: list[dict], high_threshold: int, source: str) -> dict:
+    counts = {"high": 0, "medium": 0, "low": 0}
+    for r in rows:
+        counts[r["priority_bucket"].lower()] += 1
+    return {
+        "source": source,
+        "threshold": high_threshold,
+        "total": len(rows),
+        "counts": counts,
+        "customers": rows,
+    }
+
+
+def _load_test_set() -> pd.DataFrame:
+    # data/processed/X_test.csv is already scaled by the preprocessing step: do not scale again.
+    return pd.read_csv("data/processed/X_test.csv")
 
 
 @app.get("/")
@@ -234,58 +344,66 @@ def resolve_call_api_alias(body: ResolveCallIn):
 
 
 @app.get("/metrics")
-def metrics():
-    if model is None or scaler is None:
+def metrics(threshold: int = 80):
+    """Bucket counts for the built-in test set (905 customers)."""
+    if model is None or scaler is None or not FEATURE_COLS:
         return {"modelLoaded": False}
 
-    df = pd.read_csv("data/processed/X_test.csv")
-    X_scaled = scaler.transform(df)
-    probs = model.predict_proba(X_scaled)[:, 1]
-
-    scores = (probs * 100).astype(int)
-    buckets = ["High" if s >= 80 else "Medium" if s >= 50 else "Low" for s in scores]
-
-    total = int(len(scores))
-    return {
-        "modelLoaded": True,
-        "total": total,
-        "high": int(sum(1 for b in buckets if b == "High")),
-        "medium": int(sum(1 for b in buckets if b == "Medium")),
-        "low": int(sum(1 for b in buckets if b == "Low")),
-    }
+    high = _clamp_threshold(threshold)
+    summary = _summary(_score_rows(_load_test_set(), high), high, "test-set")
+    return {"modelLoaded": True, "threshold": high, "total": summary["total"], **summary["counts"]}
 
 
 @app.get("/call-list")
-def generate_call_list():
-    if model is None or scaler is None:
+def generate_call_list(threshold: int = 80, limit: Optional[int] = None):
+    """Every customer in the built-in test set, ranked (use ?limit=20 for only the top 20)."""
+    _require_model()
+    rows = _score_rows(_load_test_set(), _clamp_threshold(threshold))
+    return rows[:limit] if limit else rows
+
+
+@app.post("/score-csv")
+async def score_csv(request: Request, threshold: int = 80):
+    """Score an uploaded CSV sent as the raw request body (text/csv).
+
+    Accepts either a raw Bank Marketing file (columns like data/data.csv, ';' or ','
+    separated, 'y' optional) or an already-processed file with the 43 training
+    feature columns (e.g. data/processed/X_test.csv, already scaled).
+    """
+    _require_model()
+    high = _clamp_threshold(threshold)
+
+    body = await request.body()
+    if not body.strip():
+        raise HTTPException(status_code=400, detail="The uploaded CSV is empty.")
+    try:
+        text = body.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = body.decode("latin-1")
+    try:
+        df = pd.read_csv(io.StringIO(text), sep=None, engine="python")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read the CSV: {exc}")
+    df.columns = [str(c).strip().strip('"').strip() for c in df.columns]
+    if df.empty:
+        raise HTTPException(status_code=400, detail="The uploaded CSV has no data rows.")
+
+    if set(FEATURE_COLS).issubset(df.columns):
+        rows = _score_rows(df[FEATURE_COLS].astype(float), high)
+        return _summary(rows, high, "processed")
+
+    missing = [c for c in RAW_COLUMNS if c not in df.columns]
+    if missing:
         raise HTTPException(
-            status_code=500,
-            detail="Model files not loaded. Check models/ path.",
+            status_code=400,
+            detail=(
+                "The CSV is missing required columns: " + ", ".join(missing)
+                + ". Expected the Bank Marketing format (" + ", ".join(RAW_COLUMNS) + ")."
+            ),
         )
-
-    df = pd.read_csv("data/processed/X_test.csv")
-    X_scaled = scaler.transform(df)
-    probs = model.predict_proba(X_scaled)[:, 1]
-
-    df["probability"] = probs
-
-    scores, buckets = [], []
-    for p in probs:
-        s, b = get_priority(p)
-        scores.append(s)
-        buckets.append(b)
-
-    df["priority_score"] = scores
-    df["priority_bucket"] = buckets
-    df = df.sort_values(by="priority_score", ascending=False)
-
-    top = df.head(20).reset_index(drop=True).copy()
-    if "name" not in top.columns:
-        top["name"] = [f"Customer {k + 1}" for k in range(len(top))]
-    if "caller_id" not in top.columns:
-        top["caller_id"] = [f"CID-{42000 + k:04d}" for k in range(len(top))]
-
-    return top.to_dict(orient="records")
+    X = _features_from_raw(df)
+    rows = _score_rows(X, high, extra=df)
+    return _summary(rows, high, "raw")
 
 
 if __name__ == "__main__":

@@ -437,8 +437,9 @@
               </div>
 
               <div class="hint">
-            
-                <span class="kbd">multipart/form-data</span> and return JSON with scores, buckets, and rank.
+                Upload a Bank Marketing CSV (<span class="kbd">;</span> or <span class="kbd">,</span> separated, like
+                <span class="kbd">data/data.csv</span>) or a processed file. Every row is scored and ranked.
+                With no file, the built-in test set (905 customers) is used.
               </div>
             </form>
           </div>
@@ -484,7 +485,15 @@
             <div style="margin-top:12px;">
               <div class="label" style="margin-bottom:8px;">
                 <span>Ranked calls — name, caller ID &amp; priority</span>
-                <span class="value" id="callerListCount">0 contacts</span>
+                <span style="display:flex; gap:10px; align-items:center;">
+                  <select id="bucketFilter" aria-label="Show bucket" style="background: rgba(0,0,0,.25); color: inherit; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12px;">
+                    <option value="all">All buckets</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                  <span class="value" id="callerListCount">0 contacts</span>
+                </span>
               </div>
               <p id="callerEmptyHint" class="hint" style="margin-top:0; margin-bottom:10px;">
                 Click <span class="kbd">Generate Call Priority</span> to load High / Medium / Low buckets with each contact’s name and caller ID.
@@ -659,20 +668,28 @@
         return s || "—";
       }
 
+      const TABLE_LIMIT = 50;  // rows shown in the table; charts and the download use every row
+
       function renderCallerPriorityTable(list){
-        const items = Array.isArray(list) ? list : [];
+        const all = Array.isArray(list) ? list : [];
+        const filter = $("bucketFilter").value;
+        const items = filter === "all" ? all
+          : all.filter(r => String(r?.priority_bucket ?? r?.priority ?? "").toLowerCase() === filter);
         const tbody = $("rankedTbody");
         const hint = $("callerEmptyHint");
-        $("callerListCount").textContent = items.length === 1 ? "1 contact" : `${items.length} contacts`;
+        const shown = Math.min(items.length, TABLE_LIMIT);
+        $("callerListCount").textContent = items.length > shown
+          ? `showing ${shown} of ${items.length} contacts`
+          : (items.length === 1 ? "1 contact" : `${items.length} contacts`);
 
         tbody.innerHTML = "";
-        if (items.length === 0){
+        if (all.length === 0){
           hint.style.display = "block";
           return;
         }
         hint.style.display = "none";
 
-        for (let i = 0; i < items.length; i++){
+        for (let i = 0; i < shown; i++){
           const row = items[i] || {};
           const prob = row.probability ?? row.prob ?? row.proba ?? null;
           const probTxt = prob == null ? "—" : Number(prob).toFixed(2);
@@ -680,7 +697,7 @@
           const bucket = row.priority_bucket ?? row.priority ?? "—";
           const tr = document.createElement("tr");
           tr.innerHTML = `
-            <td>${i + 1}</td>
+            <td>${esc(row.rank ?? i + 1)}</td>
             <td>${esc(rowDisplayName(row, i))}</td>
             <td style="font-family: var(--mono);">${esc(rowCallerId(row))}</td>
             <td>${esc(probTxt)}</td>
@@ -714,6 +731,7 @@
         fileName.textContent = "No file";
         threshold.value = "80";
         conversionRate.value = "0.30";
+        $("bucketFilter").value = "all";
         updateUi();
 
         $("callsMade").textContent = "—";
@@ -889,26 +907,32 @@
       });
 
       async function loadFromBackend(){
-        // 1) load call list (real)
-        const list = await fetchJson("/call-list");
-        lastCallList = Array.isArray(list) ? list : [];
+        const thr = encodeURIComponent(threshold.value);
+        const file = csvFile.files?.[0];
+
+        if (file){
+          // Uploaded CSV: send the file text to the backend, which scores every row
+          const res = await fetch(`${API_BASE}/score-csv?threshold=${thr}`, {
+            method: "POST",
+            headers: { "Content-Type": "text/csv" },
+            body: await file.text(),
+          });
+          if (!res.ok){
+            let detail = await res.text();
+            try{ detail = JSON.parse(detail).detail ?? detail; }catch(_){}
+            throw new Error(String(detail));
+          }
+          const data = await res.json();
+          lastCallList = Array.isArray(data.customers) ? data.customers : [];
+        } else {
+          // No file: the built-in test set (every customer, ranked)
+          const list = await fetchJson(`/call-list?threshold=${thr}`);
+          lastCallList = Array.isArray(list) ? list : [];
+        }
 
         renderCharts(lastCallList);
         renderCallerPriorityTable(lastCallList);
 
-        // 3) update metrics widgets (real if model loaded; fallback to list counts)
-        try{
-          const m = await fetchJson("/metrics");
-          if (m && m.modelLoaded && Number.isFinite(m.total)){
-            $("callsMade").textContent = String(m.total);
-            $("callsSaved").textContent = "—";
-            const cr = Number(conversionRate.value);
-            $("expConv").textContent = String(Math.max(0, Math.round(m.total * cr)));
-            return;
-          }
-        }catch(_){}
-
-        // fallback (no model metrics available)
         const total = lastCallList.length;
         $("callsMade").textContent = String(total);
         $("callsSaved").textContent = "—";
@@ -978,12 +1002,23 @@
       }
 
       $("generateBtn").addEventListener("click", async () => {
+        const btn = $("generateBtn");
+        btn.disabled = true;
         try{
           await loadFromBackend();
         }catch(e){
-          alert("Backend not connected. Start FastAPI and open UI at http://127.0.0.1:8010/ \n\n" + String(e?.message || e));
+          const msg = String(e?.message || e);
+          if (e instanceof TypeError){
+            alert("Backend not connected. Start FastAPI and open UI at http://127.0.0.1:8010/ \n\n" + msg);
+          } else {
+            alert("Could not score the data.\n\n" + msg);
+          }
+        }finally{
+          btn.disabled = false;
         }
       });
+
+      $("bucketFilter").addEventListener("change", () => renderCallerPriorityTable(lastCallList));
 
       $("downloadBtn").addEventListener("click", () => {
         const rows = [["rank","name","caller_id","customer","probability","priority_score","priority_bucket"]];
@@ -1002,7 +1037,7 @@
           const prob = r.probability ?? r.prob ?? r.proba ?? "";
           const score = r.priority_score ?? r.score ?? "";
           const bucket = r.priority_bucket ?? r.priority ?? "";
-          rows.push([String(i + 1), String(nameCol), cid === "—" ? "" : String(cid), String(customer), String(prob), String(score), String(bucket)]);
+          rows.push([String(r.rank ?? i + 1), String(nameCol), cid === "—" ? "" : String(cid), String(customer), String(prob), String(score), String(bucket)]);
         }
         const csv = rows.map(r => r.map(x => `"${String(x).replaceAll('"','""')}"`).join(",")).join("\n");
         const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });

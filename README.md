@@ -47,3 +47,22 @@ or double-click `run_server.bat`, then open http://127.0.0.1:8010/.
 - `GET /metrics` should report `modelLoaded: true` and the High/Medium/Low counts.
 - `GET /call-list` should return the top 20 customers sorted by priority score.
 
+## API reference
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/` | Serves the dashboard (`appp.html`) |
+| GET | `/health` | Health check |
+| POST | `/score` | Priority score (0–100) for an incoming call |
+| POST | `/predict` | Score and priority bucket for an incoming call |
+| POST | `/resolve-call` | Suggested actions and a resolution-log template |
+| GET | `/metrics` | Count of test customers in each priority bucket |
+| GET | `/call-list` | Top 20 customers to call |
+
+## Priority buckets
+
+| Score | Bucket |
+|-------|--------|
+| 80–100 | High |
+| 50–79 | Medium |
+| 0–49 | Low |
